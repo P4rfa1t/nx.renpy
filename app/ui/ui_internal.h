@@ -74,7 +74,7 @@ struct ui_screen {
     uint32_t hint_cfg[RSL_ACT_COUNT];
     lv_obj_t *items[MAX_GAMES];          /* focusable items, indexed like g.sel */
     int count, focused;
-    lv_obj_t *menu, *menu_panel, *menu_items[MENU_COUNT], *dialog, *dialog_btn[2];
+    lv_obj_t *menu, *menu_panel, *menu_items[MENU_COUNT], *dialog, *dialog_btn[3];
     lv_obj_t *dialog_title, *dialog_body;
     int dialog_n, dialog_kind_drawn;
     int menu_focused, dialog_focused;

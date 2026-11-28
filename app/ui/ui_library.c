@@ -5,7 +5,7 @@
 static const hint menu_hints[] = { { RSL_ACT_CONFIRM, -1, "选择" }, { RSL_ACT_BACK, -1, "关闭" } };
 
 static const hint shortcut_hints[] = {
-    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "选择" }, { RSL_ACT_CONFIRM, -1, "确定" }, { RSL_ACT_BACK, -1, "拒绝" },
+    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "选择" }, { RSL_ACT_CONFIRM, -1, "确定" }, { RSL_ACT_BACK, -1, "关闭" },
 };
 
 static const char *const menu_text[MENU_COUNT][2] = {
@@ -188,13 +188,14 @@ static void build_shortcut_dialog(lv_obj_t *s)
     lv_obj_t *c = dialog_card(s);
     u.dialog_title = label(c, f_l, AMBER, rsl_ui_tr("创建加载器桌面快捷方式"));
     u.dialog_body = para(c, f_m, TEXT,
-        rsl_ui_tr("是否为本启动器（nx.renpy）在 HOME 桌面创建快捷方式？\n\n"
-                  "从桌面直接启动可获得完整内存，无需每次按住 R 键从其他游戏进入。\n\n"
+        rsl_ui_tr("检测到加载器正以小程序模式启动，可用内存有限，无法直接启动游戏。\n\n"
+                  "是否为 nx.renpy 创建 HOME 桌面快捷方式？从桌面启动即可获得完整内存（无需按住 R 键从其他游戏进入）。\n\n"
                   "风险提示：安装自制桌面快捷方式在部分系统或联网正版系统中可能存在 ban 机风险，请仅在离线或虚拟系统环境中使用。"));
-    lv_obj_t *row = flex(c, LV_FLEX_FLOW_ROW, 20);
+    lv_obj_t *row = flex(c, LV_FLEX_FLOW_ROW, 16);
     make_room(row);
-    u.dialog_btn[SC_DECLINE] = button(row, rsl_ui_tr("暂不创建"), 220);
-    u.dialog_btn[SC_ACCEPT] = button(row, rsl_ui_tr("确定创建"), 220);
+    u.dialog_btn[SC_NEVER] = button(row, rsl_ui_tr("不再提示"), 190);
+    u.dialog_btn[SC_LATER] = button(row, rsl_ui_tr("暂不创建"), 190);
+    u.dialog_btn[SC_ACCEPT] = button(row, rsl_ui_tr("确定创建"), 190);
     u.dialog_n = SC_COUNT;
     hints(flex(c, LV_FLEX_FLOW_ROW, 28), HINTS(shortcut_hints));
 }

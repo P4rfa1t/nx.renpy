@@ -40,9 +40,9 @@ void go_library(void)
 {
     go(SCR_LIBRARY);
     g.sel = m.lib_sel < g.game_count ? m.lib_sel : 0;
-    if (!m.shortcut_prompted) {
+    if (!g.full_memory && !m.shortcut_prompted && !m.shortcut_dismissed) {
         g.dialog_open = true;
-        g.dialog_sel = SC_DECLINE;
+        g.dialog_sel = SC_LATER;
     }
 }
 
@@ -78,21 +78,24 @@ static void menu_action(rsl_action a)
 static void library_action(rsl_action a)
 {
     if (g.dialog_open) {
-        if (a == RSL_ACT_LEFT)
-            g.dialog_sel = SC_DECLINE;
-        else if (a == RSL_ACT_RIGHT)
-            g.dialog_sel = SC_ACCEPT;
+        if (a == RSL_ACT_LEFT && g.dialog_sel < SC_COUNT - 1)
+            g.dialog_sel++;
+        else if (a == RSL_ACT_RIGHT && g.dialog_sel > 0)
+            g.dialog_sel--;
         else if (a == RSL_ACT_BACK) {
             g.dialog_open = false;
-            m.shortcut_prompted = true;
-            save_settings();
+            m.shortcut_dismissed = true;
         } else if (a == RSL_ACT_CONFIRM) {
             int choice = g.dialog_sel;
             g.dialog_open = false;
-            m.shortcut_prompted = true;
-            save_settings();
-            if (choice == SC_ACCEPT)
-                create_self_shortcut();
+            m.shortcut_dismissed = true;
+            if (choice == SC_NEVER) {
+                m.shortcut_prompted = true;
+                save_settings();
+            } else if (choice == SC_ACCEPT && create_self_shortcut()) {
+                m.shortcut_prompted = true;
+                save_settings();
+            }
         }
         return;
     }

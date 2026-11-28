@@ -564,14 +564,16 @@ void create_shortcut(int i)
     }
 }
 
-void create_self_shortcut(void)
+bool create_self_shortcut(void)
 {
     char err[256] = "";
     if (rsl_forwarder_install(m.self_path, NULL, "nx.renpy", NULL, err, sizeof err)) {
         rsl_log("self shortcut created: %s", m.self_path);
         status(ST_OK, rsl_ui_tr("已创建加载器桌面快捷方式（请按 HOME 查看，从桌面启动可获得完整内存）"));
+        return true;
     } else {
         rsl_log("self shortcut failed: %s", err);
         status(ST_BAD, rsl_ui_tr("创建加载器快捷方式失败：%s"), err);
+        return false;
     }
 }
