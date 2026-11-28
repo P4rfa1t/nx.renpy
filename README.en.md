@@ -15,7 +15,7 @@ Both native runtimes (**Ren’Py 8** and **Ren’Py 7**) are verified on Switch 
 
 ## Install and play
 
-1. Download the 3 NRO builds from [GitHub Releases](https://github.com/P4rfa1t/nx.renpy/releases) (or build from source below), and place them on your Switch SD card:
+1. Download `nx.renpy-<version>.zip` from [GitHub Releases](https://github.com/P4rfa1t/nx.renpy/releases) and extract it to the root of your Switch SD card (`sdmc:/`) so it produces:
    - `sdmc:/switch/renpy-loader/renpy-loader.nro`
    - `sdmc:/switch/renpy-loader/runtimes/renpy-runtime.nro`
    - `sdmc:/switch/renpy-loader/runtimes/renpy-7.8.7.nro`

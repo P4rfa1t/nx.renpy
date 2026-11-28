@@ -30,7 +30,7 @@
 
 ## SD 卡安装与游玩
 
-1. 从 [GitHub Releases](https://github.com/P4rfa1t/nx.renpy/releases) 下载（或按下方说明自行构建）三个 `.nro` 文件，按如下路径放入 Switch SD 卡：
+1. 从 [GitHub Releases](https://github.com/P4rfa1t/nx.renpy/releases) 下载 `nx.renpy-<版本号>.zip` 并直接解压到 Switch SD 卡根目录（`sdmc:/`），解压后目录结构如下：
    ```text
    sdmc:/switch/renpy-loader/
    ├── renpy-loader.nro

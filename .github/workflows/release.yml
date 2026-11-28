@@ -1,9 +1,9 @@
 # Release: pushing a tag v<APP_VERSION> (the Makefile's) builds what changed since the
 # last published release, copies unchanged runtimes from that release, and publishes
-# only the three Switch NRO files together:
-#   - renpy-loader.nro
-#   - renpy-runtime.nro
-#   - renpy-7.8.7.nro
+# a single archive nx.renpy-<APP_VERSION>.zip with SD card layout:
+#   switch/renpy-loader/renpy-loader.nro
+#   switch/renpy-loader/runtimes/renpy-runtime.nro
+#   switch/renpy-loader/runtimes/renpy-7.8.7.nro
 name: release
 
 on:
@@ -37,15 +37,19 @@ jobs:
           fi
           prev=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 50 --json tagName \
                  --jq '.[].tagName' | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)
+          prev_zip=""
+          if [ -n "$prev" ]; then
+            prev_zip="nx.renpy-${prev#v}.zip"
+          fi
           runtime=reuse runtime7=reuse
           if [ -z "$prev" ] \
-             || ! gh release view "$prev" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx renpy-runtime.nro \
+             || ! gh release view "$prev" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx "$prev_zip" \
              || ! git diff --quiet "$prev" HEAD -- runtime/python runtime/renpy runtime/*.c runtime/*.h runtime/renpy/boot docker scripts/build.sh app/diagnostics platform/input platform/filesystem platform/locale third_party/cjson \
              || git diff "$prev" HEAD -- Makefile | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -qv APP_VERSION; then
             runtime=build
           fi
           if [ -z "$prev" ] \
-             || ! gh release view "$prev" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx renpy-7.8.7.nro \
+             || ! gh release view "$prev" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx "$prev_zip" \
              || ! git diff --quiet "$prev" HEAD -- runtime/python2 runtime/renpy7 runtime/*.c runtime/*.h runtime/renpy/boot docker scripts/build.sh app/diagnostics platform/input platform/filesystem platform/locale third_party/cjson \
              || git diff "$prev" HEAD -- Makefile | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -qv APP_VERSION; then
             runtime7=build
@@ -69,7 +73,12 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" dist build
       - name: Runtime 8, the same file as ${{ needs.plan.outputs.prev }}
         if: needs.plan.outputs.runtime == 'reuse'
-        run: gh release download "${{ needs.plan.outputs.prev }}" --repo "$GITHUB_REPOSITORY" -p renpy-runtime.nro -D dist --clobber
+        run: |
+          prev="${{ needs.plan.outputs.prev }}"
+          prev_zip="nx.renpy-${prev#v}.zip"
+          mkdir -p dist
+          gh release download "$prev" --repo "$GITHUB_REPOSITORY" -p "$prev_zip" -D /tmp --clobber
+          unzip -oj "/tmp/$prev_zip" "switch/renpy-loader/runtimes/renpy-runtime.nro" -d dist
       - name: Runtime 7, built
         if: needs.plan.outputs.runtime7 == 'build'
         run: |
@@ -79,7 +88,12 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" dist build
       - name: Runtime 7, the same file as ${{ needs.plan.outputs.prev }}
         if: needs.plan.outputs.runtime7 == 'reuse'
-        run: gh release download "${{ needs.plan.outputs.prev }}" --repo "$GITHUB_REPOSITORY" -p renpy-7.8.7.nro -D dist --clobber
+        run: |
+          prev="${{ needs.plan.outputs.prev }}"
+          prev_zip="nx.renpy-${prev#v}.zip"
+          mkdir -p dist
+          gh release download "$prev" --repo "$GITHUB_REPOSITORY" -p "$prev_zip" -D /tmp --clobber
+          unzip -oj "/tmp/$prev_zip" "switch/renpy-loader/runtimes/renpy-7.8.7.nro" -d dist
       - uses: actions/upload-artifact@v6
         with:
           name: switch
@@ -97,15 +111,31 @@ jobs:
         with:
           name: switch
           path: assets
+      - name: Package
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          pkg="nx.renpy-${ver}.zip"
+          rm -rf stage && mkdir -p stage/switch/renpy-loader/runtimes
+          cp assets/renpy-loader.nro stage/switch/renpy-loader/renpy-loader.nro
+          cp assets/renpy-runtime.nro stage/switch/renpy-loader/runtimes/renpy-runtime.nro
+          cp assets/renpy-7.8.7.nro stage/switch/renpy-loader/runtimes/renpy-7.8.7.nro
+          (cd stage && zip -r "../${pkg}" switch)
+          unzip -l "${pkg}"
       - name: Notes
         run: |
           prev="${{ needs.plan.outputs.prev }}"
+          ver="${GITHUB_REF_NAME#v}"
+          pkg="nx.renpy-${ver}.zip"
           from() { [ "$1" = build ] && echo "built from this tag" || echo "the same file as $prev"; }
           cat > notes.md <<EOF
-          | File | SD card path | In this release |
+          Extract \`${pkg}\` to the root of your Switch SD card (\`sdmc:/\`).
+
+          | File | Archive / SD card path | In this release |
           |---|---|---|
-          | \`renpy-loader.nro\` | \`sdmc:/switch/renpy-loader/renpy-loader.nro\` | built from this tag |
-          | \`renpy-runtime.nro\` | \`sdmc:/switch/renpy-loader/runtimes/renpy-runtime.nro\` | $(from "${{ needs.plan.outputs.runtime }}") |
-          | \`renpy-7.8.7.nro\` | \`sdmc:/switch/renpy-loader/runtimes/renpy-7.8.7.nro\` | $(from "${{ needs.plan.outputs.runtime7 }}") |
+          | \`renpy-loader.nro\` | \`switch/renpy-loader/renpy-loader.nro\` | built from this tag |
+          | \`renpy-runtime.nro\` | \`switch/renpy-loader/runtimes/renpy-runtime.nro\` | $(from "${{ needs.plan.outputs.runtime }}") |
+          | \`renpy-7.8.7.nro\` | \`switch/renpy-loader/runtimes/renpy-7.8.7.nro\` | $(from "${{ needs.plan.outputs.runtime7 }}") |
           EOF
-      - run: gh release create "$GITHUB_REF_NAME" assets/*.nro --repo "$GITHUB_REPOSITORY" --title "nx.renpy ${GITHUB_REF_NAME#v}" --notes-file notes.md
+      - run: |
+          ver="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" "nx.renpy-${ver}.zip" --repo "$GITHUB_REPOSITORY" --title "nx.renpy ${ver}" --notes-file notes.md
