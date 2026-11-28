@@ -40,9 +40,10 @@ void go_library(void)
 {
     go(SCR_LIBRARY);
     g.sel = m.lib_sel < g.game_count ? m.lib_sel : 0;
-    if (!g.full_memory && !m.shortcut_prompted && !m.shortcut_dismissed) {
+    if (!g.full_memory) {
         g.dialog_open = true;
-        g.dialog_sel = SC_LATER;
+        g.dialog_kind = DLG_APPLET_GATE;
+        g.dialog_sel = SC_EXIT;
     }
 }
 
@@ -78,23 +79,23 @@ static void menu_action(rsl_action a)
 static void library_action(rsl_action a)
 {
     if (g.dialog_open) {
-        if (a == RSL_ACT_LEFT && g.dialog_sel < SC_COUNT - 1)
-            g.dialog_sel++;
-        else if (a == RSL_ACT_RIGHT && g.dialog_sel > 0)
-            g.dialog_sel--;
-        else if (a == RSL_ACT_BACK) {
-            g.dialog_open = false;
-            m.shortcut_dismissed = true;
-        } else if (a == RSL_ACT_CONFIRM) {
-            int choice = g.dialog_sel;
-            g.dialog_open = false;
-            m.shortcut_dismissed = true;
-            if (choice == SC_NEVER) {
-                m.shortcut_prompted = true;
-                save_settings();
-            } else if (choice == SC_ACCEPT && create_self_shortcut()) {
-                m.shortcut_prompted = true;
-                save_settings();
+        if (g.dialog_kind == DLG_APPLET_DONE) {
+            if (a == RSL_ACT_CONFIRM || a == RSL_ACT_BACK)
+                m.quit = true;
+            return;
+        }
+        if (a == RSL_ACT_LEFT)
+            g.dialog_sel = SC_EXIT;
+        else if (a == RSL_ACT_RIGHT)
+            g.dialog_sel = SC_ACCEPT;
+        else if (a == RSL_ACT_BACK)
+            m.quit = true;
+        else if (a == RSL_ACT_CONFIRM) {
+            if (g.dialog_sel == SC_EXIT) {
+                m.quit = true;
+            } else if (create_self_shortcut()) {
+                g.dialog_kind = DLG_APPLET_DONE;
+                g.dialog_sel = 0;
             }
         }
         return;

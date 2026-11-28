@@ -282,11 +282,11 @@ int main(int argc, char **argv)
         rsl_log_close();
         return 0;
     }
-    if (m.help_seen)
+    if (!g.full_memory || m.help_seen)
         go_library();
     else
         go(SCR_HELP);
-    if (launch_arg) {
+    if (launch_arg && g.full_memory) {
         int idx = find_game_by_arg(launch_arg);
         if (idx >= 0) {
             m.lib_sel = g.game = idx;

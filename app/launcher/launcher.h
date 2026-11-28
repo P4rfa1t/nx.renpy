@@ -31,8 +31,6 @@ struct launcher {
     int lib_sel;               /* focused game, kept while away from the library */
     screen_id remap_back;      /* where back leaves controller settings for */
     bool help_seen;
-    bool shortcut_prompted;    /* persisted "do not ask again" flag in config/loader.json */
-    bool shortcut_dismissed;   /* per-session dismiss ("later") */
     bool accent_dirty;         /* custom hue changed, saved when the page is left */
     int layout_col, accent_col; /* Layout page: last layout and preset focused (g.sel) */
     uint32_t last_input;       /* for the "redrawing while idle" warning */

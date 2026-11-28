@@ -42,21 +42,19 @@ void load_settings(void)
                accent && !strcmp(accent, "blue") ? 0x25d0f2 : DEFAULT_ACCENT;
     g.accent_hue = cJSON_IsNumber(hue) ? ((int)hue->valuedouble % 360 + 360) % 360 : DEFAULT_HUE;
     m.help_seen = cJSON_IsTrue(cJSON_GetObjectItem(j, "help_seen"));
-    m.shortcut_prompted = cJSON_IsTrue(cJSON_GetObjectItem(j, "shortcut_prompted"));
     cJSON_Delete(j);
 }
 
 void save_settings(void)
 {
     static const char *const layouts[] = { "row", "grid" };
-    char text[320], err[128];
+    char text[240], err[128];
     int n = snprintf(text, sizeof text,
                      "{\n  \"library_layout\": \"%s\",\n"
                      "  \"accent\": \"#%06x\",\n  \"accent_hue\": %d,\n"
-                     "  \"help_seen\": %s,\n  \"shortcut_prompted\": %s\n}\n",
+                     "  \"help_seen\": %s\n}\n",
                      layouts[g.layout], (unsigned)g.accent, g.accent_hue,
-                     m.help_seen ? "true" : "false",
-                     m.shortcut_prompted ? "true" : "false");
+                     m.help_seen ? "true" : "false");
     if (!rsl_write_atomic(LOADER_CFG, text, (size_t)n, err, sizeof err))
         status(ST_BAD, rsl_ui_tr("设置未保存：%s"), err);
 }

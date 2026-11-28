@@ -238,6 +238,7 @@ void ui_update(void)
         build();
     switch (g.screen) {
     case SCR_LIBRARY:
+        update_library();
         /* Not on the frame the screen was built on: a cover takes 110-150 ms
          * to decode on the console, more than the rest of start-up (first
          * frame 240 ms with it, 86-94 ms without, hardware 2026-10-23/25), and

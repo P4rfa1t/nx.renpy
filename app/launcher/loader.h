@@ -36,9 +36,9 @@ enum { ACCENT_PRESETS = 8 };
 enum { SET_PRESET = LAYOUT_COUNT, SET_CUSTOM = SET_PRESET + ACCENT_PRESETS, SET_COUNT };
 enum { HELP_COUNT = 5 };                                          /* how-to-play cards */
 enum { DETAIL_LAUNCH, DETAIL_SHORTCUT, DETAIL_CONTROLS, DETAIL_PICTURE, DETAIL_COUNT };   /* detail buttons, right to left */
-enum { DLG_NONE = 0, DLG_APPLET, DLG_DELETE };
+enum { DLG_NONE = 0, DLG_APPLET, DLG_DELETE, DLG_APPLET_GATE, DLG_APPLET_DONE };
 enum { DEL_CONFIRM = 0, DEL_CANCEL = 1, DEL_COUNT = 2 };
-enum { SC_ACCEPT = 0, SC_LATER = 1, SC_NEVER = 2, SC_COUNT = 3 };   /* applet-mode loader shortcut prompt, right to left */
+enum { SC_ACCEPT = 0, SC_EXIT = 1, SC_COUNT = 2 };   /* applet-mode mandatory gate, right to left */
 enum { ARRIVED_LIBRARY, ARRIVED_MORE, ARRIVED_COUNT };   /* "game arrived" buttons, right to left */
 
 typedef enum { ST_INFO, ST_OK, ST_BAD } status_kind;

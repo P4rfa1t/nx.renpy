@@ -5,7 +5,7 @@
 static const hint menu_hints[] = { { RSL_ACT_CONFIRM, -1, "选择" }, { RSL_ACT_BACK, -1, "关闭" } };
 
 static const hint shortcut_hints[] = {
-    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "选择" }, { RSL_ACT_CONFIRM, -1, "确定" }, { RSL_ACT_BACK, -1, "关闭" },
+    { RSL_ACT_LEFT, RSL_ACT_RIGHT, "选择" }, { RSL_ACT_CONFIRM, -1, "确定" }, { RSL_ACT_BACK, -1, "退出" },
 };
 
 static const char *const menu_text[MENU_COUNT][2] = {
@@ -183,21 +183,57 @@ static void build_row(lv_obj_t *s, int y, lv_style_t *grow)
     lv_obj_set_width(u.info, W - 2 * MARGIN);
 }
 
+static void sync_library_dialog(int kind)
+{
+    char text[640];
+    if (kind == DLG_APPLET_DONE) {
+        set_text(u.dialog_title, rsl_ui_tr("已创建桌面快捷方式"));
+        lv_obj_set_style_text_color(u.dialog_title, lv_color_hex(GREEN), 0);
+        lv_label_set_text(u.dialog_body,
+            rsl_ui_tr("nx.renpy 桌面快捷方式已安装成功。\n\n"
+                      "请退出本程序，返回 Switch HOME 桌面点击 nx.renpy 图标，即可以完整内存模式运行。"));
+        lv_obj_set_hidden(u.dialog_btn[SC_EXIT], true);
+        set_text(u.dialog_btn[0], rsl_ui_tr("退出软件"));
+        lv_obj_set_width(u.dialog_btn[0], 260);
+        u.dialog_n = 1;
+    } else {
+        set_text(u.dialog_title, rsl_ui_tr("需要完整内存模式"));
+        lv_obj_set_style_text_color(u.dialog_title, lv_color_hex(RED), 0);
+        snprintf(text, sizeof text,
+                 rsl_ui_tr("检测到正以小程序模式启动（仅 %llu MiB 内存），本应用强制要求在完整内存模式下运行。\n\n"
+                           "获取完整内存方式：\n"
+                           "1. 点击“创建桌面快捷方式”，完成后退出并从 HOME 桌面启动 nx.renpy（风险提示：自制桌面快捷方式在部分系统或联网正版系统中可能存在 ban 机风险，请仅在离线或虚拟系统使用）；\n"
+                           "2. 或拒绝退出，从 HOME 菜单按住 R 键启动任意游戏进入 Homebrew Menu 后再打开本应用。"),
+                 (unsigned long long)(g.mem_total >> 20));
+        lv_label_set_text(u.dialog_body, text);
+        lv_obj_set_hidden(u.dialog_btn[SC_EXIT], false);
+        set_text(u.dialog_btn[SC_EXIT], rsl_ui_tr("拒绝并退出"));
+        lv_obj_set_width(u.dialog_btn[SC_EXIT], 220);
+        set_text(u.dialog_btn[SC_ACCEPT], rsl_ui_tr("创建桌面快捷方式"));
+        lv_obj_set_width(u.dialog_btn[SC_ACCEPT], 260);
+        u.dialog_n = SC_COUNT;
+    }
+    u.dialog_focused = -1;
+    u.dialog_kind_drawn = kind;
+}
+
 static void build_shortcut_dialog(lv_obj_t *s)
 {
     lv_obj_t *c = dialog_card(s);
-    u.dialog_title = label(c, f_l, AMBER, rsl_ui_tr("创建加载器桌面快捷方式"));
-    u.dialog_body = para(c, f_m, TEXT,
-        rsl_ui_tr("检测到加载器正以小程序模式启动，可用内存有限，无法直接启动游戏。\n\n"
-                  "是否为 nx.renpy 创建 HOME 桌面快捷方式？从桌面启动即可获得完整内存（无需按住 R 键从其他游戏进入）。\n\n"
-                  "风险提示：安装自制桌面快捷方式在部分系统或联网正版系统中可能存在 ban 机风险，请仅在离线或虚拟系统环境中使用。"));
-    lv_obj_t *row = flex(c, LV_FLEX_FLOW_ROW, 16);
+    u.dialog_title = label(c, f_l, RED, "");
+    u.dialog_body = para(c, f_m, TEXT, "");
+    lv_obj_t *row = flex(c, LV_FLEX_FLOW_ROW, 20);
     make_room(row);
-    u.dialog_btn[SC_NEVER] = button(row, rsl_ui_tr("不再提示"), 190);
-    u.dialog_btn[SC_LATER] = button(row, rsl_ui_tr("暂不创建"), 190);
-    u.dialog_btn[SC_ACCEPT] = button(row, rsl_ui_tr("确定创建"), 190);
-    u.dialog_n = SC_COUNT;
+    u.dialog_btn[SC_EXIT] = button(row, rsl_ui_tr("拒绝并退出"), 220);
+    u.dialog_btn[SC_ACCEPT] = button(row, rsl_ui_tr("创建桌面快捷方式"), 260);
     hints(flex(c, LV_FLEX_FLOW_ROW, 28), HINTS(shortcut_hints));
+    sync_library_dialog(g.dialog_open ? g.dialog_kind : DLG_APPLET_GATE);
+}
+
+void update_library(void)
+{
+    if (g.dialog_open && u.dialog_kind_drawn != g.dialog_kind)
+        sync_library_dialog(g.dialog_kind);
 }
 
 void build_library(lv_obj_t *s)
