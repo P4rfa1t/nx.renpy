@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rpynx 导入器</title>
+<!-- The page of importer/rsl_import_gui.py. Text that comes from a game (titles, reports,
+     paths) is only ever set with textContent: this page can call the export API. -->
+<style>
+/* shadcn/ui's neutral theme (its design tokens, in plain CSS; hex for older web views). */
+:root {
+  color-scheme: light dark;
+  --background: #fff; --foreground: #0a0a0a; --card: #fff; --muted: #f5f5f5; --muted-fg: #737373;
+  --accent: #f5f5f5; --border: #e5e5e5; --input: #e5e5e5; --ring: #a3a3a3;
+  --primary: #171717; --primary-fg: #fafafa; --destructive: #e7000b;
+  --sidebar: #fafafa; --radius: 10px;
+  --green: #16a34a; --amber: #d97706; --red: #dc2626;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a; --foreground: #fafafa; --card: #171717; --muted: #262626; --muted-fg: #a3a3a3;
+    --accent: #262626; --border: rgba(255, 255, 255, .1); --input: rgba(255, 255, 255, .15); --ring: #737373;
+    --primary: #e5e5e5; --primary-fg: #171717; --destructive: #ff6467;
+    --sidebar: #171717;
+    --green: #4ade80; --amber: #fbbf24; --red: #f87171;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; background: var(--background); color: var(--foreground);
+       font: 14px/1.5 "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+       -webkit-font-smoothing: antialiased; }
+svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2;
+      stroke-linecap: round; stroke-linejoin: round; }
+
+aside { width: 224px; flex-shrink: 0; padding: 16px 8px; background: var(--sidebar); border-right: 1px solid var(--border); }
+.mac aside { padding-top: 52px; }   /* the page runs under the transparent title bar's buttons */
+.mac main { padding-top: 40px; }
+/* The web view covers the title bar, so the page provides one: dragging .pywebview-drag-region
+   moves the window (pywebview). Windows keeps its own title bar. */
+.titlebar { display: none; }
+.mac .titlebar { display: block; position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 10; }
+.brand { display: flex; gap: 10px; align-items: center; padding: 0 8px 16px; }
+.logo { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center;
+        background: var(--primary); color: var(--primary-fg); }
+.brand b { display: block; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.brand span { font-size: 12px; color: var(--muted-fg); }
+.group { padding: 0 8px; margin: 8px 0 4px; font-size: 12px; font-weight: 500; color: var(--muted-fg); }
+nav button { display: flex; gap: 8px; align-items: center; width: 100%; height: 32px; margin-bottom: 2px;
+             padding: 0 8px; border: 0; border-radius: 6px; background: none; box-shadow: none;
+             font-weight: 400; justify-content: flex-start; }
+nav button:hover { background: var(--accent); }
+nav button.on { background: var(--accent); font-weight: 500; }
+
+main { flex: 1; overflow-y: auto; padding: 28px 32px 48px; }
+section { display: none; max-width: 1040px; }
+section.on { display: block; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 24px; }
+h2 { font-size: 24px; font-weight: 600; letter-spacing: -.025em; margin: 0 0 4px; }
+.muted { color: var(--muted-fg); }
+small, .small { font-size: 13px; }
+
+button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px;
+         padding: 0 16px; font: inherit; font-size: 14px; font-weight: 500; color: var(--foreground);
+         background: var(--background); border: 1px solid var(--input); border-radius: 8px;
+         box-shadow: var(--shadow); cursor: pointer; white-space: nowrap; transition: background .15s, opacity .15s; }
+button:hover { background: var(--accent); }
+button.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+button.primary:hover { opacity: .9; }
+button.danger { background: var(--destructive); border-color: var(--destructive); color: #fff; }
+button.danger:hover { opacity: .9; }
+button:disabled { opacity: .5; pointer-events: none; }
+button:focus-visible, input:focus-visible { outline: none; border-color: var(--ring);
+                                            box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent); }
+input[type=text] { height: 36px; width: 260px; padding: 0 12px; font: inherit; font-size: 14px;
+                   color: var(--foreground); background: transparent; border: 1px solid var(--input);
+                   border-radius: 8px; box-shadow: var(--shadow); }
+input[type=checkbox], input[type=radio] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.choice { margin: 0 0 8px 24px; }
+.choice label { align-items: start; margin: 6px 0; font-size: 13px; }
+.choice label > input { margin-top: 2px; flex: none; }
+.choice label > span > span { display: block; }
+.choice .why { color: var(--muted-fg); }
+label { display: flex; gap: 8px; align-items: center; margin: 10px 0; font-size: 14px; }
+label.field { gap: 12px; }
+
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px;
+        margin-bottom: 16px; box-shadow: var(--shadow); }
+.card h3 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+.card > .muted:first-of-type { margin-bottom: 8px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sep { height: 1px; background: var(--border); margin: 16px 0; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 20px; margin-bottom: 20px; }
+.game { cursor: pointer; min-width: 0; }
+.cover { position: relative; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden; display: grid;
+         place-items: center; background: var(--muted); border: 1px solid var(--border);
+         transition: transform .15s, box-shadow .15s; }
+.game:hover .cover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+.game.sel .cover { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }
+.cover .letter { font-size: 56px; font-weight: 600; letter-spacing: -.04em; color: var(--foreground); opacity: .85; }
+.cover .label { position: absolute; left: 12px; bottom: 10px; font-size: 11px; font-weight: 500;
+                letter-spacing: .08em; color: var(--muted-fg); }
+.cover img, .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover img:not([src]), .pic img:not([src]) { display: none; }
+/* The loader's cover (2:3). */
+.pics { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; margin-top: 16px; }
+.pics figure { margin: 0; display: grid; gap: 8px; justify-items: start; }
+.pics figcaption { font-size: 12px; color: var(--muted-fg); }
+.pic { position: relative; overflow: hidden; display: grid; place-items: center; border-radius: 8px;
+       background: var(--muted); border: 1px solid var(--border); font-size: 12px; color: var(--muted-fg); }
+.pic.c { width: 120px; aspect-ratio: 2 / 3; }
+.pic.b { width: 320px; aspect-ratio: 16 / 9; }
+.pics button { height: 30px; padding: 0 12px; font-size: 13px; }
+.game .name { margin-top: 10px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; margin-top: 4px;
+        border: 1px solid var(--border); border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted-fg); }
+.chip.ok::before { background: var(--green); }
+.chip.warn::before { background: var(--amber); }
+.chip.bad::before { background: var(--red); }
+
+.drop { border: 1px dashed var(--input); border-radius: 14px; padding: 32px; text-align: center;
+        margin-bottom: 16px; transition: background .15s, border-color .15s; }
+.drop.over { border-color: var(--foreground); background: var(--accent); }
+.drop .icon { width: 44px; height: 44px; margin: 0 auto 12px; border-radius: 50%; display: grid;
+              place-items: center; background: var(--muted); }
+.drop .icon svg { width: 20px; height: 20px; }
+.drop .big { font-size: 15px; font-weight: 600; }
+.drop .row { justify-content: center; margin-top: 16px; }
+#source { margin-top: 12px; font-size: 13px; word-break: break-all; }
+
+pre { margin: 16px 0 0; padding: 14px 16px; background: var(--muted); border-radius: 8px; white-space: pre-wrap;
+      word-break: break-word; max-height: 380px; overflow: auto; font: 12.5px/1.6 ui-monospace, "Geist Mono",
+      SFMono-Regular, Menlo, Consolas, monospace; }
+progress { -webkit-appearance: none; appearance: none; flex: 1; min-width: 120px; height: 8px; border: 0;
+           border-radius: 99px; overflow: hidden; background: var(--muted); }
+progress::-webkit-progress-bar { background: var(--muted); }
+progress::-webkit-progress-value { background: var(--primary); border-radius: 99px; transition: width .2s; }
+progress:indeterminate { background: linear-gradient(90deg, var(--muted) 35%, var(--primary) 50%, var(--muted) 65%)
+                         0 0 / 300% 100%; animation: busy 1.4s linear infinite; }
+progress:indeterminate::-webkit-progress-bar { background: transparent; }
+@keyframes busy { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.status { margin-top: 12px; min-height: 1.5em; font-size: 13px; color: var(--muted-fg); word-break: break-word; }
+.status.error { color: var(--destructive); }
+.confirm { margin-top: 16px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--destructive) 45%, var(--border));
+           border-radius: 8px; background: color-mix(in srgb, var(--destructive) 6%, transparent); font-size: 13px; }
+.confirm[hidden] { display: none; }
+.confirm b { font-weight: 600; }
+.confirm code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.alert { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: start; margin: 4px 0 12px 24px;
+         padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--border));
+         border-radius: 8px; background: color-mix(in srgb, var(--amber) 8%, transparent); font-size: 13px; }
+.alert[hidden] { display: none; }
+.alert > svg { margin-top: 2px; color: var(--amber); }
+.alert b { font-weight: 500; }
+.alert .why { color: var(--muted-fg); }
+.alert button { height: 30px; padding: 0 12px; font-size: 13px; }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+table[hidden] { display: none; }
+th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted-fg); padding: 6px 8px; }
+td { padding: 10px 8px; border-top: 1px solid var(--border); vertical-align: top; word-break: break-word; }
+td .chip { margin-top: 0; }
+#cmp-folder { font-weight: 400; color: var(--muted-fg); word-break: break-all; }
+.tool { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; font-size: 13px; }
+.tool::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+.tool.missing::before { background: var(--red); }
+</style>
+</head>
+<body>
+<div class="titlebar pywebview-drag-region"></div>
+<aside>
+  <div class="brand pywebview-drag-region">
+    <div class="logo"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="6"/><path d="M8 10v4M6 12h4M16 11h.01M18 13h.01"/></svg></div>
+    <div><b>rpynx</b><span>导入器</span></div>
+  </div>
+  <div class="group">工作区</div>
+  <nav>
+    <button data-view="library" class="on"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>游戏库</button>
+    <button data-view="import"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>导入</button>
+    <button data-view="sd"><svg viewBox="0 0 24 24"><path d="M6 2h9l4 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM9 6v3M12 6v3M15 7v2"/></svg>目标</button>
+  </nav>
+</aside>
+<main>
+<section id="library" class="on">
+  <header>
+    <div><h2>游戏库</h2><div class="muted small" id="lib-sub">未选择目标</div></div>
+    <div class="row"><button id="compare-pick" disabled>与文件夹比较…</button>
+      <button class="primary" data-go="import"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>导入</button></div>
+  </header>
+  <div class="card" id="lib-empty">
+    <h3>未选择目标</h3>
+    <div class="muted small">请选择 SD 卡，或通过 Wi-Fi 连接 Switch，以查看其中已有的游戏。</div>
+    <div class="row" style="margin-top:16px"><button data-go="sd">选择目标…</button></div>
+  </div>
+  <div class="status" id="lib-status"></div>
+  <div class="grid" id="grid"></div>
+  <div class="card" id="detail" hidden>
+    <div class="row"><h3 id="detail-title" style="margin:0"></h3><span id="detail-chip"></span>
+      <button id="delete" style="margin-left:auto">删除…</button></div>
+    <div class="confirm" id="confirm" hidden>
+      <b>删除 <span id="confirm-name"></span>？</b>
+      <div class="muted">将从 <span id="confirm-target"></span> 中移除 <code id="confirm-path"></code>。
+        除非勾选下方选项，其存档将保留在 <code id="confirm-saves"></code> 中。</div>
+      <label><input type="checkbox" id="delete-saves"> 同时删除其存档</label>
+      <div class="row"><button class="danger" id="confirm-delete">删除</button><button id="confirm-keep">保留</button></div>
+    </div>
+    <div class="pics" id="d-pics">
+      <figure><div class="pic c">无<img data-pic="cover" alt=""></div><figcaption>封面</figcaption>
+        <button data-art="cover">更换封面…</button></figure>
+    </div>
+    <pre id="detail-report"></pre>
+  </div>
+  <div class="card" id="compare" hidden>
+    <div class="row"><h3 style="margin:0">比较对象：<span id="cmp-folder"></span></h3>
+      <span class="row" style="margin-left:auto"><button id="cmp-again">重新比较</button><button id="cmp-cancel" disabled>取消</button></span></div>
+    <div class="muted small">只读：不会复制或删除任何内容。为检查压缩包，需要先将其解压，可能需要一些时间。</div>
+    <div class="row" style="margin-top:12px"><progress id="cmp-bar" value="0" max="1"></progress></div>
+    <div class="status" id="cmp-status"></div>
+    <table id="cmp-table" hidden><thead><tr><th style="width:34%">游戏</th><th style="width:150px">状态</th><th>详情</th></tr></thead>
+      <tbody id="cmp-rows"></tbody></table>
+  </div>
+</section>
+
+<section id="import">
+  <header><div><h2>导入游戏</h2>
+    <div class="muted small">仅支持无 DRM 的 Ren'Py 游戏。源文件永远不会被修改；加密或自定义的压缩包会被报告，但不会被打开。</div></div></header>
+  <div class="drop" id="drop">
+    <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M20 15v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4"/></svg></div>
+    <div class="big">将 Ren'Py 游戏拖放到此处</div>
+    <div class="muted small">文件夹、ZIP、7Z 或 RAR</div>
+    <div class="row"><button data-pick="folder">选择文件夹…</button><button data-pick="archive">选择压缩包…</button></div>
+    <div id="source" class="muted"></div>
+  </div>
+  <div class="card">
+    <h3>选项</h3>
+    <label><input type="checkbox" id="optimize"> 优化：将高于 30 fps 的视频重新编码为 30 fps（需要 FFmpeg）</label>
+  <div class="alert" id="hint-optimize" hidden>
+    <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3zM12 10v4M12 17.5h.01"/></svg>
+    <div><b>建议用于此游戏</b><div class="why"></div></div>
+    <button data-enable="optimize">开启</button>
+  </div>
+    <label><input type="checkbox" id="recompile"> 重新编译：自带 .rpy 源文件的 Ren'Py 7 游戏</label>
+  <div class="alert" id="hint-recompile" hidden>
+    <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3zM12 10v4M12 17.5h.01"/></svg>
+    <div><b>建议用于此游戏</b><div class="why"></div></div>
+    <button data-enable="recompile">开启</button>
+  </div>
+    <label><input type="checkbox" id="decompile"> 反编译：为没有 .rpy 的 .rpyc 重建 .rpy，然后重新编译（Ren'Py 7）</label>
+    <div class="choice">
+      <label><input type="radio" name="decompiler" value="unrpyc" checked>
+        <span><b>unrpyc</b>（默认）
+        <span>优点：历史悠久的 Ren'Py 反编译器；无法读取的脚本会被指出，其余脚本仍会被反编译；打包程序已内置。</span>
+        <span class="why">缺点：从源码运行导入器时不在 pip 上，需先运行一次 third_party/unrpyc/fetch.sh；面向 Ren'Py 8 设计，可读取 7 和 6.18 或更新的版本。</span></span></label>
+      <label><input type="radio" name="decompiler" value="rpycdec">
+        <span><b>rpycdec</b>
+        <span>优点：已通过重新编译其输出，在 Ren'Py 7.6.3 和 8.x 上测试；打包程序已内置。</span>
+        <span class="why">缺点：从源码运行导入器时需先 pip install rpycdec（Python 3.10+，不能用 macOS 自带的 python3）；遇到第一个无法读取的脚本就会停止，因此一个损坏的文件会阻止整个游戏。</span></span></label>
+    </div>
+  <div class="alert" id="hint-decompile" hidden>
+    <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3zM12 10v4M12 17.5h.01"/></svg>
+    <div><b>建议用于此游戏</b><div class="why"></div></div>
+    <button data-enable="decompile">开启</button>
+  </div>
+    <label><input type="checkbox" id="unrpa"> 解开 .rpa 压缩包：脚本在压缩包内的游戏（如 Steam 版 DDLC）借此可反编译；导出不再含 .rpa</label>
+  <div class="alert" id="hint-unrpa" hidden>
+    <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3zM12 10v4M12 17.5h.01"/></svg>
+    <div><b>建议用于此游戏</b><div class="why"></div></div>
+    <button data-enable="unrpa">开启</button>
+  </div>
+    <label><input type="checkbox" id="precompile"> 在 Windows 上预编译脚本（首次自动下载约 155 MiB）</label>
+    <p class="muted small">只对信任的游戏开启：预编译会以你的权限运行游戏初始化代码，暂存副本不是沙箱。</p>
+    <label class="field">游戏 ID <input type="text" id="game-id" placeholder="留空：由标题生成"></label>
+    <div class="sep"></div>
+    <div class="row"><span class="muted small">工具</span><span id="tools"></span>
+      <button data-pick="tools">工具文件夹…</button></div>
+    <div class="row" style="margin-top:16px"><button class="primary" id="analyze" disabled>分析</button></div>
+  </div>
+  <div class="card" id="result" hidden>
+    <div class="row"><h3 id="r-title" style="margin:0"></h3><span id="r-chip"></span></div>
+    <div class="pics" id="r-pics">
+      <figure><div class="pic c">无<img data-pic="cover" alt=""></div><figcaption>封面</figcaption>
+        <button data-art="cover">更换封面…</button></figure>
+    </div>
+    <div class="muted small" style="margin-top:8px">默认使用游戏菜单中的图片，除非你选择了其他图片；所选图片在之后替换游戏时仍会保留。</div>
+    <pre id="r-report"></pre>
+  </div>
+  <div class="card">
+    <h3>导出</h3>
+    <div class="row"><span class="muted small">目标</span><strong id="sd-label">未选择</strong><button data-go="sd">更改…</button></div>
+    <label><input type="checkbox" id="replace"> 替换此游戏的已有导出（存档将保留）</label>
+    <div class="row" style="margin-top:16px">
+      <button class="primary" id="export" disabled>导出</button><button id="cancel" disabled>取消</button>
+      <progress id="bar" value="0" max="1"></progress>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</section>
+
+<section id="sd">
+  <header><div><h2>目标</h2>
+    <div class="muted small">游戏库的读取位置，以及游戏的导出位置。游戏将导出到
+      switch/renpy-loader/games/&lt;id&gt;。</div>
+    <div class="row small" style="margin-top:8px"><span class="muted">当前</span><strong id="sd-path">未选择</strong></div></div></header>
+  <div class="card">
+    <h3>SD 卡</h3>
+    <div class="muted small">其顶层文件夹：Windows 上为 E:\，macOS 上为 /Volumes/&lt;名称&gt;。</div>
+    <div class="row" style="margin-top:12px"><button data-pick="sd">选择文件夹…</button><span id="sd-found" class="row"></span></div>
+  </div>
+  <div class="card">
+    <h3>通过 Wi-Fi 连接 Switch（FTP）</h3>
+    <div class="muted small">在 Switch 上的加载器中，按下 +，打开“通过 Wi-Fi 添加游戏”，然后输入
+      其显示的地址。发送游戏期间请保持该页面打开；地址可能会变化。sphaira 的 FTP
+      服务器同样可用（约 1–2 MB/s）。</div>
+    <div class="row" style="margin-top:12px"><input type="text" id="ftp-host" placeholder="192.168.1.20:5000"
+      spellcheck="false" autocapitalize="off"><button id="ftp-connect">连接</button></div>
+    <div class="status" id="ftp-status"></div>
+  </div>
+  <div class="card">
+    <h3>通过 USB 连接 Switch（MTP）</h3>
+    <div class="muted small">用 USB 数据线连接 Switch，在加载器的 + 菜单中打开 USB 传输。</div>
+    <div class="row" style="margin-top:12px"><button id="mtp-scan">查找 USB 设备</button><span class="row" id="mtp-found"></span></div>
+    <div class="status" id="mtp-status"></div>
+  </div>
+</section>
+</main>
+
+<script>
+"use strict";
+if (/Mac/.test(navigator.platform)) document.documentElement.classList.add("mac");
+const $ = id => document.getElementById(id);
+const catalog = /* RSL_TRANSLATIONS */ null;
+const tr = (value, values) => {
+  const text = catalog?.messages[value] ?? value;
+  return values ? text.replace(/\{([a-z]+)\}/g, (_, name) => values[name]) : text;
+};
+if (catalog) {
+  document.documentElement.lang = catalog.language;
+  const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.parentElement.closest("script, style")) continue;
+    const key = node.nodeValue.trim().replace(/\s+/g, " ");
+    const translated = tr(key);
+    if (translated !== key) node.nodeValue = node.nodeValue.replace(node.nodeValue.trim(), translated);
+  }
+  for (const element of document.querySelectorAll("[title], [placeholder], [aria-label]")) {
+    for (const attr of ["title", "placeholder", "aria-label"]) {
+      if (element.hasAttribute(attr)) element.setAttribute(attr, tr(element.getAttribute(attr)));
+    }
+  }
+}
+const state = {sd: null, sdName: null, source: null, analyzed: null, busy: null, cancelling: false, selected: null, art: {}};
+let api = null;
+
+async function call(name, ...args) {
+  try { return await api[name](...args); }
+  catch (e) { return {error: tr("意外错误，请报告此问题：") + (e && e.message || e)}; }
+}
+
+function say(text, error, id = "status") {
+  $(id).textContent = text;
+  $(id).className = "status" + (error ? " error" : "");
+}
+const isMtp = target => /^mtp:\/\//i.test(target || "");
+const isRemote = target => /^(ftp|mtp):\/\//i.test(target || "");
+const formatTarget = (target, name) => isMtp(target) ? `${name || "rpynx"} (USB MTP)` : (target || "");
+
+function show(view) {
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === view));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.view === view));
+  document.querySelector("main").scrollTop = 0;
+  if (view === "library") refreshLibrary();
+}
+
+// rsl_import writes only "experimental" or "unsupported"; Review is experimental with
+// warnings or Switch performance issues worth reading first.
+function chip(m) {
+  return chipOf(...(!m ? ["none", tr("无清单")]
+    : m.status === "unsupported" ? ["bad", tr("不支持")]
+    : (m.warnings || []).length || ((m.performance || {}).issues || []).length ? ["warn", tr("需检查")]
+    : ["ok", tr("实验性")]));
+}
+
+function chipOf(cls, text) {
+  const span = document.createElement("span");
+  span.className = "chip " + cls;
+  span.textContent = text;
+  return span;
+}
+
+function hue(text) {
+  let h = 0;
+  for (const c of text) h = (h * 31 + c.codePointAt(0)) % 360;
+  return h;
+}
+
+// The loader's cover in a .pics box; art is {cover} data URLs.
+function showPics(box, art) {
+  for (const key of ["cover"]) {
+    const img = box.querySelector(`[data-pic=${key}]`);
+    if (art && art[key]) img.src = art[key];
+    else img.removeAttribute("src");
+  }
+}
+
+async function refreshLibrary() {
+  const grid = $("grid");
+  grid.replaceChildren();
+  state.art = {};
+  $("detail").hidden = true;
+  say("", false, "lib-status");
+  $("lib-empty").hidden = !!state.sd;
+  if (!state.sd) { $("lib-sub").textContent = tr("未选择目标"); return; }
+  if (isRemote(state.sd)) $("lib-sub").textContent = tr("正在从 Switch 读取游戏库…");
+  const gen = state.libGen = (state.libGen || 0) + 1;
+  const r = await call("library", state.sd);
+  if (gen !== state.libGen) return;   // a newer refresh started while this one waited on the Switch
+  if (r.error) { $("lib-sub").textContent = ""; say(r.error, true, "lib-status"); return; }
+  const n = r.games.length;
+  const rootLabel = isMtp(state.sd) ? formatTarget(state.sd, state.sdName) : r.root;
+  $("lib-sub").textContent = rootLabel + " · " + (n === 1 ? tr("1 个游戏") : n + tr(" 个游戏"));
+  for (const g of r.games) {
+    const card = document.createElement("div");
+    card.className = "game";
+    const cover = document.createElement("div");
+    cover.className = "cover";
+    cover.style.backgroundImage = `radial-gradient(circle at 30% 20%, hsl(${hue(g.id)} 70% 60% / .28), transparent 65%)`;
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = (g.manifest && g.manifest.title) || g.id;
+    const letter = document.createElement("span");
+    letter.className = "letter";
+    letter.textContent = ([...name.textContent.trim()][0] || "?").toLocaleUpperCase();
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = "REN'PY";
+    const img = document.createElement("img");
+    img.alt = "";
+    cover.append(letter, label, img);
+    card.append(cover, name, chip(g.manifest));
+    card.onclick = () => {
+      grid.querySelectorAll(".game").forEach(c => c.classList.toggle("sel", c === card));
+      state.selected = {id: g.id, name: name.textContent, manifest: !!g.manifest, img};
+      $("detail-title").textContent = name.textContent;
+      $("detail-chip").replaceChildren(chip(g.manifest));
+      $("detail-report").textContent = g.report;
+      showPics($("d-pics"), state.art[g.id]);
+      $("confirm").hidden = true;
+      $("detail").hidden = false;
+      updateButtons();
+    };
+    grid.append(card);
+  }
+  // The pictures after the grid shows: over FTP each is a download from the Switch.
+  for (const [i, g] of r.games.entries()) {
+    if (!g.manifest) continue;
+    const art = await call("art", state.sd, g.id);
+    if (gen !== state.libGen) return;
+    if (art.error) continue;
+    state.art[g.id] = art;
+    if (art.cover) grid.children[i].querySelector("img").src = art.cover;
+    if (state.selected && state.selected.id === g.id) showPics($("d-pics"), art);
+  }
+}
+
+// Change cover… / Change background…: for the analysed game (written on export), or at
+// once for the game selected in the library.
+async function changeArt(key, inLibrary) {
+  const image = await call("pick", "image");
+  if (!image || image.error) return;
+  const game = state.selected, where = inLibrary ? "lib-status" : "status";
+  state.busy = "art";
+  updateButtons();
+  say(inLibrary && isRemote(state.sd) ? tr("正在生成图片并发送到 Switch…") : tr("正在生成图片…"),
+      false, where);
+  const r = inLibrary ? await call("set_art", state.sd, game.id, key, image) : await call("choose_art", key, image);
+  state.busy = null;
+  updateButtons();
+  if (r.error) { say(r.error, true, where); return; }
+  const what = key === "cover" ? tr("封面") : tr("背景");
+  if (inLibrary) {
+    state.art[game.id] = r;
+    showPics($("d-pics"), r);
+    if (r.cover) game.img.src = r.cover;
+    say(tr("{what}（{name}）已更改；加载器将在下次启动时显示。", {what, name: game.name}), false, where);
+  } else {
+    showPics($("r-pics"), r.art);
+    $("r-report").textContent = r.report;
+    say(tr("已选择{what}；导出时将写入。", {what}), false, where);
+  }
+}
+
+function setSd(path, name = null) {
+  state.sd = path;
+  state.sdName = name;
+  const label = formatTarget(path, name);
+  $("compare").hidden = true;   // its results were for the previous target
+  $("sd-path").textContent = $("sd-label").textContent = label;
+  $("sd-path").title = $("sd-label").title = path || "";
+  updateButtons();
+  if ($("library").classList.contains("on")) refreshLibrary();   // show() refreshes it otherwise
+}
+
+async function showTools() {
+  const box = $("tools");
+  box.replaceChildren();
+  for (const [name, found] of Object.entries(await call("tools"))) {
+    const span = document.createElement("span");
+    span.className = "tool" + (found ? "" : " missing");
+    span.textContent = name;
+    span.title = found ? tr("已找到") : tr("未找到");
+    box.append(span);
+  }
+}
+
+function updateButtons() {
+  const m = state.analyzed;
+  $("analyze").disabled = !!state.busy || !state.source;
+  $("export").disabled = !!state.busy || !m || m.status === "unsupported" || !state.sd;
+  $("cancel").disabled = state.busy !== "export";
+  document.querySelectorAll("[data-pick], [data-enable], input, #delete, #confirm-delete, #ftp-connect, #mtp-scan, #mtp-found button, [data-art]")
+    .forEach(e => e.disabled = !!state.busy);
+  if (state.selected && !state.selected.manifest)   // the manifest names the pictures
+    $("d-pics").querySelectorAll("[data-art]").forEach(b => b.disabled = true);
+  $("compare-pick").disabled = $("cmp-again").disabled = !!state.busy || !state.sd;
+  $("cmp-cancel").disabled = state.busy !== "compare";
+}
+
+function invalidate() {
+  if (state.source) say(tr("选好选项后，点击分析。"));
+  state.analyzed = null;
+  $("result").hidden = true;
+  showHints({});
+  updateButtons();
+}
+
+// rsl_import decides which options would help (suggested_options, with why); this only shows it.
+function showHints(suggested) {
+  for (const option of ["optimize", "recompile", "decompile", "unrpa"]) {
+    const hint = $("hint-" + option);
+    hint.hidden = !suggested[option];
+    hint.querySelector(".why").textContent = suggested[option] || "";
+  }
+}
+
+function showResult(m, report, art) {
+  $("r-title").textContent = m.title + "  (games/" + m.id + ")";
+  $("r-chip").replaceChildren(chip(m));
+  $("r-report").textContent = report;
+  if (art) showPics($("r-pics"), art);
+  $("result").hidden = false;
+}
+
+function setSource(path) {
+  if (state.busy) return;
+  state.source = path;
+  $("precompile").checked = false; // consent is for the selected game only
+  $("source").textContent = path;
+  invalidate();
+}
+
+async function analyze() {
+  if (state.busy || !state.source) return;
+  const precompile = $("precompile").checked;
+  state.analyzed = null;
+  state.busy = "analyze";
+  $("result").hidden = true;
+  updateButtons();
+  say(precompile ? tr("正在分析并预编译…首次需要下载 Ren’Py SDK。") : tr("正在分析…解压压缩包和检查视频可能需要一些时间。"));
+  $("bar").removeAttribute("value");
+  const decompiler = $("decompile").checked ? document.querySelector("[name=decompiler]:checked").value : "";
+  const r = await call("analyze", state.source, $("optimize").checked, $("recompile").checked, $("game-id").value,
+                       decompiler, $("unrpa").checked, precompile);
+  state.busy = null;
+  $("bar").value = 0;
+  if (r.error) {
+    say(r.error, true);
+  } else {
+    const m = state.analyzed = r.manifest;
+    const suggested = m.suggested_options || {};
+    showResult(m, r.report, r.art);
+    showHints(suggested);
+    const hint = Object.keys(suggested).length ? tr(" 建议的选项已在上方标出。") : "";
+    if (m.status === "unsupported") say(tr("此游戏无法按原样导出：") + m.reasons[0] + hint, true);
+    else say((state.sd ? tr("已就绪，可以导出。") : tr("已就绪。请选择目标，然后导出。")) + hint);
+  }
+  updateButtons();
+}
+
+async function exportGame() {
+  state.busy = "export";
+  state.cancelling = false;
+  updateButtons();
+  say(isRemote(state.sd) ? tr("正在上传到 Switch…") : tr("正在导出…"));
+  const r = await call("export", state.sd, $("replace").checked);
+  state.busy = null;
+  if (r.error) {
+    say(r.error, true);
+  } else {
+    $("bar").value = $("bar").max;
+    showResult(r.manifest, r.report);
+    say(tr("已导出到 ") + r.dest);
+  }
+  updateButtons();
+}
+
+async function deleteGame() {
+  const game = state.selected, saves = $("delete-saves").checked;
+  state.busy = "delete";
+  updateButtons();
+  say(isRemote(state.sd) ? tr("正在删除…通过 FTP 可能需要一分钟。") : tr("正在删除…"), false, "lib-status");
+  const r = await call("delete", state.sd, game.id, saves);
+  state.busy = null;
+  updateButtons();
+  if (r.error) { say(r.error, true, "lib-status"); return; }
+  await refreshLibrary();
+  say(tr("已删除 {name}。", {name: game.name}) + (saves ? tr(" 其存档也已删除。") : tr(" 其存档已保留。")), false, "lib-status");
+}
+
+async function connectFtp() {
+  const address = $("ftp-host").value.trim().replace(/^ftp:\/\//i, "").replace(/\/+$/, "");
+  if (!address) return;
+  const target = "ftp://" + address;
+  state.busy = "connect";
+  updateButtons();
+  say(tr("正在连接…"), false, "ftp-status");
+  const r = await call("library", target);
+  state.busy = null;
+  updateButtons();
+  if (r.error) { say(r.error, true, "ftp-status"); return; }
+  const n = r.games.length;
+  say(tr("已连接：Switch 上有 ") + (n === 1 ? tr("1 个游戏") : n + tr(" 个游戏")) + "。", false, "ftp-status");
+  setSd(target);
+}
+
+// rsl_import.compare's states, in its order.
+const COMPARE = {different: ["warn", tr("不同")], missing: ["none", tr("Switch 上没有")],
+                 only: ["none", tr("仅在 Switch 上")], unknown: ["warn", tr("无法比较")],
+                 unreadable: ["bad", tr("不是游戏")], same: ["ok", tr("相同")]};
+
+async function compareWith(folder) {
+  state.compareFolder = folder;
+  state.busy = "compare";
+  state.cancelling = false;
+  updateButtons();
+  $("compare").hidden = false;
+  $("cmp-folder").textContent = folder;
+  $("cmp-table").hidden = true;
+  $("cmp-bar").removeAttribute("value");
+  say(tr("正在读取游戏库…"), false, "cmp-status");
+  $("compare").scrollIntoView({block: "nearest"});
+  const r = await call("compare", folder, state.sd);
+  state.busy = null;
+  updateButtons();
+  $("cmp-bar").value = 0;
+  if (r.error) { say(r.error, true, "cmp-status"); return; }
+  const counts = {};
+  const rows = r.rows.map(row => {
+    counts[row.state] = (counts[row.state] || 0) + 1;
+    const game = document.createElement("td"), title = document.createElement("div"), sub = document.createElement("div");
+    title.textContent = row.title;
+    sub.className = "muted";
+    sub.textContent = [row.source, row.id && "games/" + row.id].filter(Boolean).join(" → ");
+    game.append(title, sub);
+    const st = document.createElement("td"), why = document.createElement("td");
+    st.append(chipOf(...COMPARE[row.state]));
+    why.textContent = row.why.join("; ");
+    const tr = document.createElement("tr");
+    tr.append(game, st, why);
+    return tr;
+  });
+  $("cmp-rows").replaceChildren(...rows);
+  $("cmp-table").hidden = !rows.length;
+  $("cmp-bar").value = $("cmp-bar").max;
+  say(Object.keys(COMPARE).filter(k => counts[k]).map(k => `${counts[k]} ${COMPARE[k][1]}`).join(" · ")
+      || tr("文件夹和游戏库中没有游戏。"), false, "cmp-status");
+}
+
+// Called from Python.
+window.compareProgress = (done, total, name) => {
+  $("cmp-bar").max = Math.max(total, 1);
+  $("cmp-bar").value = done;
+  if (name && !state.cancelling) say(tr("正在检查第 {item} / {total} 个：{name}", {item: done + 1, total, name}), false, "cmp-status");
+};
+
+// Called from Python. Over FTP, done also counts the part of the current file sent.
+window.progress = (done, total, rel, note) => {
+  $("bar").max = Math.max(total, 1);
+  $("bar").value = done;
+  if (state.cancelling) return;
+  const file = Math.floor(done) + 1, part = done % 1 ? ` (${Math.floor(done % 1 * 100)}%)` : "";
+  if (note) say(tr("{note}：{name}（第 {file} / {total} 个文件；可能需要数分钟）", {note, name: rel, file, total}));
+  else if (rel) say(tr(isRemote(state.sd) ? "正在上传第 {file} / {total} 个{part}：{name}" :
+                                           "正在复制第 {file} / {total} 个{part}：{name}", {name: rel, file, total, part}));
+};
+window.dropped = path => {
+  if (state.busy) return;
+  show("import");
+  setSource(path);
+};
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.view));
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => show(b.dataset.go));
+document.querySelectorAll("[data-pick]").forEach(b => b.onclick = async () => {
+  const kind = b.dataset.pick;
+  const path = await call("pick", kind);
+  if (!path || path.error) return;
+  if (kind === "sd") setSd(path);
+  else if (kind === "tools") { showTools(); invalidate(); }
+  else setSource(path);
+});
+document.querySelectorAll("#optimize, #recompile, #decompile, #unrpa, #precompile, [name=decompiler], #game-id").forEach(e => {
+  e.addEventListener("change", invalidate);
+  e.addEventListener("input", invalidate);
+});
+document.querySelectorAll("[data-enable]").forEach(b => b.onclick = () => {
+  $(b.dataset.enable).checked = true;
+  invalidate();
+});
+$("r-pics").querySelectorAll("[data-art]").forEach(b => b.onclick = () => changeArt(b.dataset.art, false));
+$("d-pics").querySelectorAll("[data-art]").forEach(b => b.onclick = () => changeArt(b.dataset.art, true));
+$("analyze").onclick = analyze;
+$("export").onclick = exportGame;
+$("delete").onclick = () => {
+  const id = state.selected.id;
+  $("confirm-name").textContent = state.selected.name;
+  $("confirm-path").textContent = `games/${id}/`;
+  $("confirm-target").textContent = formatTarget(state.sd, state.sdName);
+  $("confirm-target").title = state.sd || "";
+  $("confirm-saves").textContent = `switch/renpy-loader/saves/${id}/`;
+  $("delete-saves").checked = false;
+  $("confirm").hidden = false;
+};
+$("confirm-keep").onclick = () => $("confirm").hidden = true;
+$("confirm-delete").onclick = deleteGame;
+$("ftp-connect").onclick = connectFtp;
+$("mtp-scan").onclick = async () => {
+  state.busy = "connect";
+  updateButtons();
+  say(tr("正在查找 USB 设备…"), false, "mtp-status");
+  $("mtp-found").replaceChildren();
+  const devices = await call("mtp_devices");
+  state.busy = null;
+  updateButtons();
+  if (devices.error) return say(devices.error, true, "mtp-status");
+  if (!devices.length) return say(tr("未找到 rpynx USB 设备。"), false, "mtp-status");
+  if (devices.length === 1) {
+    const {name, target} = devices[0];
+    setSd(target, name);
+    say(tr("已连接：{name}（USB MTP）", {name}), false, "mtp-status");
+    return;
+  }
+  say("", false, "mtp-status");
+  for (const {name, target} of devices) {
+    const button = document.createElement("button");
+    button.textContent = name;
+    button.onclick = () => {
+      if (!state.busy) {
+        setSd(target, name);
+        say(tr("已连接：{name}（USB MTP）", {name}), false, "mtp-status");
+      }
+    };
+    $("mtp-found").append(button);
+  }
+};
+$("compare-pick").onclick = async () => {
+  const path = await call("pick", "collection");
+  if (path && !path.error) compareWith(path);
+};
+$("cmp-again").onclick = () => compareWith(state.compareFolder);
+$("cmp-cancel").onclick = () => {
+  state.cancelling = true;
+  call("cancel");
+  say(tr("正在取消，将在当前游戏完成后停止…"), false, "cmp-status");
+};
+$("ftp-host").addEventListener("keydown", e => { if (e.key === "Enter") connectFtp(); });
+$("cancel").onclick = () => {
+  state.cancelling = true;
+  call("cancel");
+  say(isRemote(state.sd) ? tr("正在取消…") : tr("将在当前文件完成后取消…"));
+};
+const drop = $("drop");
+document.addEventListener("dragover", e => e.preventDefault());   // allows the drop; Python reads the path
+document.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); });
+drop.addEventListener("dragenter", () => drop.classList.add("over"));
+drop.addEventListener("dragleave", e => { if (!drop.contains(e.relatedTarget)) drop.classList.remove("over"); });
+
+async function start() {
+  api = window.pywebview.api;
+  showTools();
+  const cards = await call("sd_cards");
+  const found = $("sd-found");
+  for (const path of cards.error ? [] : cards) {
+    const b = document.createElement("button");
+    b.textContent = tr("使用 ") + path;
+    b.onclick = () => setSd(path);
+    found.append(b);
+  }
+  if (cards.length === 1) setSd(cards[0]);
+}
+if (window.pywebview && window.pywebview.api && window.pywebview.api.tools) start();
+else window.addEventListener("pywebviewready", start);
+</script>
+</body>
+</html>
